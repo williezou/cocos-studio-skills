@@ -59,4 +59,12 @@ $PY "$SKILL/scripts/pack_atlas.py" --csi /output/studio/ui/new-page/images.csi -
 
 源工程 `/Volumes/ExtremeSSD/workspace/yoyoohuyu/sohooccs/cocosstudio/`。本次已核对钓鱼样板 `fishing/addr__remote/seaview/SeaViewScene.csd` 与 `images.csi`：Version 3.10.0.0、设计尺寸 1334×750。它们只是参考，后续仍读取当前样板与项目指引。
 
+本机已使用自研 mac 版 UI 编辑器 CSDStudio（已脱离 Windows 版 Cocos Studio）：
+
+- 仓库与源码：`/Volumes/ExtremeSSD/workspace/yoyoohuyu/csd-studio-private`（应用：`/Applications/CSDStudio.app`）
+- 命令行导出 `.csb`：`/Volumes/ExtremeSSD/workspace/yoyoohuyu/csd-studio-private/build/csd2csb/csd2csb`
+  - 单文件：`csd2csb <input.csd> <output.csb> [--simulator] [--check]`
+  - 校验：`csd2csb --check <input.csd>`
+  - 批量：`csd2csb --batch <csdRoot> <csbRoot> [--check]`
+
 已有结果页功能在 `src/model/fishing/ui/scene_fishing.js`：`_buildSuccess/_buildFail` 经 `_createResultUI` 把 `FishingResultSuccess.csb`/`FishingResultFail.csb` 加载到独立节点（成员不覆盖主页同名控件），按钮回调在该节点的 `_onButtonClicked`。鱼名/品质/重量/新纪录/奖励来自 ret，确认回 `_leaveResult`，提升装备到 `_openRodManage`，重试用 `_cast`，重试可用性由 `_setRetryEnabled`/`_refreshResultPoints` 管理；资源缺失走 `_buildResultFailure`。资源重建时按这些行为保留动态节点与控件，并同步 `_createResultUI` 里的必需节点和图集帧清单；代码位置和名称以当前实现为准。
