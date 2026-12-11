@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 from cocos_ui import Builder, build, check, make_csi, pair, preview, resolve, write_xml, match_image, shear
+from inspect_spine import inspect_diff_csd, inspect_summary, inspect_timeline
 from pack_atlas import pack, visible_equal
 
 
@@ -260,6 +261,119 @@ class ToolsTest(unittest.TestCase):
         design.save(design_path)
         result=match_image(design_path,slice_path,[30,20],8,[1])
         self.assertEqual(result["rect"],[31,21,20,12])
+
+
+class SpineInspectTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "spine").mkdir()
+        (self.root / "ui/images").mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _write_atlas(self, name="demo", page_size=(64, 32), regions=("bg_panel", "title_cn")):
+        Image.new("RGBA", page_size, (0, 0, 0, 0)).save(self.root / "spine" / f"{name}.png")
+        lines = [f"{name}.png", f"size: {page_size[0]},{page_size[1]}", "format: RGBA8888", "filter: Linear,Linear", "repeat: none"]
+        for r in regions:
+            lines.extend([r, "  rotate: false", "  xy: 0, 0", "  size: 16, 16", "  orig: 16, 16", "  offset: 0, 0", "  index: -1"])
+        atlas = self.root / "spine" / f"{name}.atlas"
+        atlas.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return atlas
+
+    def test_summary_supports_list_skins_and_path_priority(self):
+        self._write_atlas()
+        spine_data = {
+            "skeleton": {"spine": "3.8.99", "x": -100, "y": -50, "width": 200, "height": 100},
+            "bones": [{"name": "root"}, {"name": "panel", "parent": "root", "x": 10, "y": 20}],
+            "slots": [
+                {"name": "bg_slot", "bone": "panel", "attachment": "bg_panel"},
+                {"name": "title_slot", "bone": "root", "attachment": "title_slot"},
+                {"name": "ref_only", "bone": "root"},
+            ],
+            "skins": [
+                {"name": "default", "attachments": {"bg_slot": {"bg_panel": {"x": 5, "y": -5, "width": 120, "height": 60}}}},
+                {"name": "cn", "attachments": {"title_slot": {"title_slot": {"path": "title_cn", "width": 80, "height": 30}}}},
+                {"name": "en", "attachments": {"title_slot": {"title_slot": {"path": "title_cn", "width": 80, "height": 30}}}},
+            ],
+            "animations": {"in": {"events": [{"time": 0.4, "name": "ev", "string": "list_in"}]}},
+        }
+        spine_json = self.root / "spine/demo.json"
+        spine_json.write_text(json.dumps(spine_data), encoding="utf-8")
+        res = inspect_summary(spine_json)
+        self.assertEqual(res["localized_skins"], ["cn", "en"])
+        self.assertEqual(res["atlas_check"]["missing_regions"], [])
+        self.assertTrue(res["atlas_check"]["pages"][0]["size_match"])
+        bg_slot = next(s for s in res["slots"] if s["slot"] == "bg_slot")
+        self.assertEqual(bg_slot["world_pos"], [15.0, 15.0])
+        ref_slot = next(s for s in res["slots"] if s["slot"] == "ref_only")
+        self.assertIsNone(ref_slot["region"])
+
+    def test_timeline_aligns_events_with_fade_in_start(self):
+        spine_data = {
+            "skeleton": {"spine": "3.6.53"},
+            "bones": [{"name": "root"}],
+            "slots": [{"name": "box", "bone": "root"}],
+            "skins": {"default": {}},
+            "animations": {
+                "in": {
+                    "events": [{"time": 0.4, "name": "ui", "string": "box_in"}],
+                    "slots": {
+                        "box": {
+                            "color": [
+                                {"time": 0, "color": "ffffff00"},
+                                {"time": 0.4, "color": "ffffff00"},
+                                {"time": 0.7, "color": "ffffffff"},
+                            ]
+                        }
+                    },
+                }
+            },
+        }
+        spine_json = self.root / "spine/tl.json"
+        spine_json.write_text(json.dumps(spine_data), encoding="utf-8")
+        res = inspect_timeline(spine_json)
+        detail = res["details"]["in"]
+        self.assertEqual(detail["duration"], 0.7)
+        self.assertEqual(detail["slot_tracks"][0]["fade_in_start"], 0.4)
+        self.assertEqual(detail["event_alignment"][0]["nearby_visible_slots"], ["box"])
+
+    def test_diff_csd_finds_overlaps_and_unused_csi(self):
+        self._write_atlas(regions=("bg_panel",))
+        spine_json = self.root / "spine/demo.json"
+        spine_json.write_text(json.dumps({
+            "skeleton": {"spine": "3.6.53"},
+            "bones": [{"name": "root"}],
+            "slots": [{"name": "bg_slot", "bone": "root", "attachment": "bg_panel"}],
+            "skins": {"default": {"bg_slot": {"bg_panel": {"width": 100, "height": 50}}}},
+            "animations": {},
+        }), encoding="utf-8")
+
+        for fname in ("bg_panel.png", "btn_ok.png", "old_unused.png"):
+            Image.new("RGBA", (16, 16), (255, 0, 0, 255)).save(self.root / "ui/images" / fname)
+        csi = self.root / "ui/images.csi"
+        csi_root = ET.Element("PlistInfoProjectFile")
+        ET.SubElement(csi_root, "PropertyGroup", Name="images", Version="3.10.0.0", ID="s", Type="Plist")
+        content = ET.SubElement(csi_root, "Content", PicturePadding="2", AllowTrim="False", AllowRotation="False", SortAlgorithm="MaxRects")
+        files = ET.SubElement(content, "ImageFiles")
+        for fname in ("bg_panel.png", "btn_ok.png", "old_unused.png"):
+            ET.SubElement(files, "FilePathData", Path="ui/images/" + fname)
+        ET.SubElement(content, "MaxSize", Width="256", Height="256")
+        write_xml(csi_root, csi)
+
+        builder = Builder("Page", [100, 80], "3.10.0.0", [self.root])
+        builder.add(builder.scene, "m_spineRoot", "node", [0, 0, 0, 0])
+        builder.add(builder.scene, "bg", "sprite", [0, 0, 16, 16], resource={"path": "ui/images/bg_panel.png", "plist": "ui/images.plist"})
+        builder.add(builder.scene, "m_btnOk", "sprite", [20, 20, 16, 16], resource={"path": "ui/images/btn_ok.png", "plist": "ui/images.plist"})
+        csd = self.root / "ui/Page.csd"
+        write_xml(builder.root, csd)
+
+        res = inspect_diff_csd(spine_json, [csd], [csi])
+        self.assertEqual([h["name"] for h in res["csds"][0]["spine_holders"]], ["m_spineRoot"])
+        self.assertEqual(len(res["overlap_with_csd"]), 1)
+        self.assertEqual(res["overlap_with_csd"][0]["node"], "bg")
+        self.assertEqual(res["csis"][0]["unused_by_given_csds"], ["ui/images/old_unused.png"])
 
 
 if __name__ == "__main__":

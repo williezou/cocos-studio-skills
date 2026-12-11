@@ -45,6 +45,18 @@ $PY "$SKILL/scripts/cocos_ui.py" compare --design /input/design.png --crop 88 12
 
 设计稿若包含黑边/红色标注，先明确有效画面矩形和逻辑画布原点。生成同尺寸的预览并做叠加对照；保留原始设计稿，不能把标注或示例背景当作新增 UI 资源。
 
+## Spine 驱动更新 CSD
+
+当需要依据页面 Spine（`.json`/`.atlas`）清理已有 CSD 重复节点、瘦身 CSI 图集或对齐入场动画事件时，使用零依赖脚本 `scripts/inspect_spine.py`（完整流程与踩坑见 [spine.md](spine.md)）：
+
+```bash
+python3 "$SKILL/scripts/inspect_spine.py" summary /path/to/page.json --text
+python3 "$SKILL/scripts/inspect_spine.py" timeline /path/to/page.json --text
+python3 "$SKILL/scripts/inspect_spine.py" diff-csd /path/to/page.json --csd /studio/ui/Page.csd --csi /studio/ui/images.csi --text
+```
+
+`summary` 区分有图插槽与空参考插槽并校验 Atlas（region 优先取 `path` 防多语言误报）；`timeline` 按插槽淡入起点（`fade_in_start`）对齐事件时间点；`diff-csd` 标出 CSD/CSI 与 Spine 的重叠资源及当前 CSD 未引用的图集帧（清理 CSI 前仍须在业务 JS 中检索动态引用）。
+
 ## 本地图集
 
 ```bash

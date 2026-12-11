@@ -1,6 +1,6 @@
 ---
 name: cocos-ui-rebuild
-description: 根据 UI 散图、设计稿和项目已有 UI 功能，生成可在 Cocos Studio 中编辑的 CSD、CSI 图集描述及 PNG/plist，并用本地 Python 生成预览和检查资源。用于新建或还原 Cocos Studio 界面；单纯解析 CSB、修改业务逻辑或生成美术素材时不使用。
+description: 根据 UI 散图、设计稿、页面 Spine 和项目已有 UI 功能，生成或更新可在 Cocos Studio 中编辑的 CSD、CSI 图集描述及 PNG/plist，并用本地 Python 分析 Spine、生成预览和检查资源。用于新建、还原或结合 Spine 更新 Cocos Studio 界面；单纯解析 CSB、修改无关业务逻辑或生成美术素材时不使用。
 ---
 
 # 散图还原 Cocos Studio UI
@@ -29,6 +29,14 @@ description: 根据 UI 散图、设计稿和项目已有 UI 功能，生成可�
 6. 使用 `cocos_ui.py check` 检查最终 CSD，使用 `preview` 从最终 XML 生成离线预览；不要只渲染过期布局 JSON。
 
 模型负责新设计稿的视觉判断、首次布局与项目语义映射。素材扫描、XML 生成、图集装箱、预览与校验交给脚本，只读取简短结果和必要图片，避免大段 XML/二进制内容进入对话。
+
+## 根据 Spine 更新已有 CSD
+
+界面接入页面级 Spine 或入场动效时，不要手写一次性脚本反复翻 JSON，改用零依赖的 `scripts/inspect_spine.py` 完成三步分析（详见 [references/spine.md](references/spine.md)）：
+
+1. `inspect_spine.py summary <spine.json> --text`：区分真正带图的 `Visual slots` 与仅作美术参考占位的空插槽，检查多语言皮肤（`cn`/`en`/`tw`）并校验 `.atlas`/PNG 尺寸与 region（`path` 优先，防止多语言复用图误报缺图）。
+2. `inspect_spine.py timeline <spine.json> --text`：提取动画时长、Event 时间点与插槽淡入起点（`fade_in_start`）的对应关系，确定业务节点的入场分组与 `onComplete` 兜底。
+3. `inspect_spine.py diff-csd <spine.json> --csd ... --csi ... --text`：核对 CSD 行尾与 Spine 挂点，找出与 Spine 重复的静态节点及 CSI 未引用帧；在业务代码检索确认无动态引用后再瘦身 CSI、调小 `MaxSize`、重打图集并导出 CSB。
 
 ## 真实兼容性与交付
 
