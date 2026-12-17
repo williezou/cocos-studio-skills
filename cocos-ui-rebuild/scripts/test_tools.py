@@ -262,6 +262,20 @@ class ToolsTest(unittest.TestCase):
         result=match_image(design_path,slice_path,[30,20],8,[1])
         self.assertEqual(result["rect"],[31,21,20,12])
 
+    def test_text_and_loadingbar_default_touch_disabled(self):
+        img = self.image()
+        font = self.root / "ui/demo.ttf"
+        font.write_bytes(b"fake")
+        builder = Builder("TouchCheck", [200, 100], "3.10.0.0", [self.root])
+        txt_default = builder.add(builder.scene, "m_txtLabel", "text", [0, 0, 80, 30], text="Hi", font="ui/demo.ttf")
+        txt_touch = builder.add(builder.scene, "m_txtClick", "text", [0, 30, 80, 30], text="Go", font="ui/demo.ttf", touch=True)
+        bar = builder.add(builder.scene, "m_bar", "loadingbar", [0, 60, 80, 10], resource={"path": img})
+        btn = builder.add(builder.scene, "m_btn", "button", [100, 0, 80, 40], resource={"path": img})
+        self.assertEqual(txt_default.get("TouchEnable"), "False")
+        self.assertEqual(txt_touch.get("TouchEnable"), "True")
+        self.assertEqual(bar.get("TouchEnable"), "False")
+        self.assertEqual(btn.get("TouchEnable"), "True")
+
 
 class SpineInspectTest(unittest.TestCase):
     def setUp(self):

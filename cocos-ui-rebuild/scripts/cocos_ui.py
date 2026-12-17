@@ -239,6 +239,9 @@ class Builder:
                     TopMargin=number(top), BottomMargin=number(ph-top-height))
         if touch or kind == "button":
             data["TouchEnable"] = "True"
+        elif kind in {"text", "bmfont", "loadingbar"}:
+            # CSDStudio 缺省 TouchEnable 时会把 Text/BMFont/LoadingBar 视为可交互，显式写 False 防止遮挡按钮
+            data["TouchEnable"] = "False"
         if not visible:
             data["Visible"] = "False"
         for key, value in (attrs or {}).items():

@@ -16,7 +16,7 @@
 | italic | text 的斜体倾角（度），写成单边 `RotationSkewX`，正值顶部右倾；项目常用 7–10，需在 ±45 内 |
 | shadow | text 阴影 {"color":"#012e81" 或 [R,G,B,A],"offset":[x,y]}，offset 为 Cocos 坐标（Y 向上），默认 [2,-2] |
 | outline | text 描边 {"color":…,"size":2} |
-| touch / visible | 触摸/初始可见性；Button 默认带触摸 |
+| touch / visible | 触摸/初始可见性；Button 默认带触摸，Text/TextBMFont/LoadingBar 默认显式写 `TouchEnable="False"` 防止遮挡按钮 |
 | scale9 | [左固定边,右固定边,上固定边,下固定边]，原图像素，仅 image/button |
 | percent | LoadingBar 的 0–100 进度值，默认 100 |
 | attrs | 额外 XML 属性，如 HorizontalEdge、VerticalEdge、PositionPercentXEnabled、ClipAble |
