@@ -25,10 +25,16 @@ description: 根据 UI 散图、设计稿、页面 Spine 和项目已有 UI 功�
 2. 使用 `cocos_ui.py csi` 基于项目样板生成 CSI。逐项确认素材清单；脚本自动排除“标注/设计稿”开头的 PNG 和 BMFont 引用的纹理页，其他截图/废图仍需主动排除。BMFont 的 FNT 与纹理保持独立。
 3. 逐个文字核对设计稿和标注的字形样式：斜体倾角、阴影色与偏移、描边、颜色、对齐。斜体用 `italic`（项目惯例 7–10°），阴影/描边用 `shadow`/`outline`，写进布局 JSON，不能只填文字、字号和颜色。渐变、多色、字间距等生成器不支持的效果列入交付说明。
 4. 把测量结果写成布局 JSON，使用 `cocos_ui.py build` 生成 CSD。格式见 [references/layout.md](references/layout.md)。布局和绑定对应表随产物保留；已有 CSD 被用户手改后，先读取修改，再做局部调整，不能从旧 JSON 整页覆盖。
-5. 使用 `scripts/pack_atlas.py` 按 CSI 本地生成 PNG/plist，并自动逐像素回读校验。Cocos Studio 自身也可从 CSI 导出图集；离线打包布局不承诺与编辑器相同。多页时按帧索引更新引用，不能继续把所有帧指向第一页。
+5. 使用 `scripts/pack_atlas.py` 按 CSI 本地生成 PNG/plist，并自动逐像素回读校验。Cocos Studio 自身也可从 CSI 导出图集；离线打包布局不承诺与编辑器相同。多页时按帧索引更新引用，不能继续把所有帧指向第一页。**修改已有 CSD 或 JS 引入新图片资源（含新增多语言图、替换散图）时，必须同步更新对应 `.csi` 的 `ImageFiles` 并重新导出 PNG/plist**，避免后续在 CSDStudio / Cocos Studio 微调导出时按旧 `.csi` 输出缺帧的旧图集。
 6. 使用 `cocos_ui.py check` 检查最终 CSD，使用 `preview` 从最终 XML 生成离线预览；不要只渲染过期布局 JSON。
 
 模型负责新设计稿的视觉判断、首次布局与项目语义映射。素材扫描、XML 生成、图集装箱、预览与校验交给脚本，只读取简短结果和必要图片，避免大段 XML/二进制内容进入对话。
+
+## 像素复核
+
+- 对原尺寸切图逐一执行 `match --robust`，沿用 workflow 中的 design、slice、near、radius 参数。near 是完整 PNG 左上角，rect 含透明留白，alpha_bbox 是切图内部可见范围。重复图标分开给搜索中心。该模式逐像素搜索并限制遮挡像素权重，纯色、重复纹理、贴边裁切仍需目测。缩放素材用普通 match。
+- 从最终 XML 按父级、锚点、尺寸、缩放和百分比适配反算设计稿矩形，与匹配结果逐项相减。非零偏差要复查，尤其核对 Sprite 的原图尺寸、透明边和按钮热区。居中弹窗保留半像素中心，避免逐层取整。
+- 同尺寸预览叠图复核文字墨迹边界、混排基线、遮挡及新增或删除的内容。核查接入代码是否覆盖文案或引用已删节点。离线预览支持 SingleColor 纯色 Panel，字形仍需引擎复核。
 
 ## 根据 Spine 更新已有 CSD
 

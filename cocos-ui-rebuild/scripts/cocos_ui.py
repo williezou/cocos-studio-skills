@@ -551,6 +551,11 @@ def preview(csd, roots, output, width=None, force=False):
                 start=0 if node.get("ProgressType","Left_To_Right") == "Left_To_Right" else own.width-cutoff
                 empty.paste(own.crop((start,0,start+cutoff,own.height)),(start,0))
                 own=empty
+        if kind == "PanelObjectData" and node.get("ComboBoxIndex") == "1":
+            fill = node.find("SingleColor")
+            if fill is not None:
+                rgb = tuple(int(fill.get(k,255)) for k in "RGB")
+                own = Image.new("RGBA",size,rgb+(int(node.get("BackColorAlpha",255)),))
         if kind == "TextBMFontObjectData":
             font = node.find("LabelBMFontFile_CNB")
             own = bmfont_image(resolve(roots,font.get("Path")),node.get("LabelText", ""))
@@ -635,12 +640,38 @@ def compare(design, crop, preview_path, output):
     return {"outputs":[str(p) for p in targets],"note":"overlay 为 UI 叠加定位对照，不代表编辑器实测；未生成误差评分"}
 
 
-def match_image(design,slice_path,near,radius=24,scales=(1,)):
+def locate(ref,src,x,y,r=25):
+    """用分散的不透明像素定位原尺寸切图，截断遮挡区域的颜色误差。"""
+    src=src.convert('RGBA')
+    ref=ref.convert('RGB')
+    step=max(1,int((src.width*src.height/3000)**.5))
+    points=[(i,j,*src.getpixel((i,j))[:3]) for i in range(0,src.width,step) for j in range(0,src.height,step) if src.getpixel((i,j))[3]>=250]
+    if not points:
+        raise ValueError('无不透明采样点')
+    pixels=ref.load()
+    def score(a,b,samples):
+        total=0
+        for i,j,R,G,B in samples:
+            u,v,w=pixels[a+i,b+j]
+            total+=min(72,abs(R-u)+abs(G-v)+abs(B-w))
+        return total/len(samples)
+    coarse=points[::max(1,len(points)//180)]
+    hits=sorted((score(a,b,coarse),a,b) for a in range(max(0,x-r),min(ref.width-src.width,x+r)+1) for b in range(max(0,y-r),min(ref.height-src.height,y+r)+1))
+    if not hits:
+        raise ValueError('无可用位置')
+    return min((score(a,b,points),a,b) for _,a,b in hits[:24])
+
+def match_image(design,slice_path,near,radius=24,scales=(1,),robust=False):
     """Locate an opaque asset core near a measured point; visual review remains necessary."""
     with Image.open(design) as image:
         reference=image.convert("RGB")
     with Image.open(slice_path) as image:
         source=image.convert("RGBA")
+    if robust:
+        if list(scales) != [1]:
+            raise ValueError("抗遮挡模式仅用于原尺寸切图")
+        error,x,y=locate(reference,source,*near,radius)
+        return dict(rect=[x,y,*source.size],alpha_bbox=source.getbbox(),clipped_rgb_sum=round(error,3))
     candidates=[]
     for scale in scales:
         w,h=round(source.width*scale),round(source.height*scale)
@@ -696,6 +727,7 @@ def main():
     matcher=sub.add_parser("match")
     matcher.add_argument("--design",required=True)
     matcher.add_argument("--slice",required=True)
+    matcher.add_argument("--robust",action="store_true")
     matcher.add_argument("--near",nargs=2,type=int,required=True)
     matcher.add_argument("--radius",type=int,default=24)
     matcher.add_argument("--scales",type=float,nargs="+",default=[1])
@@ -721,7 +753,7 @@ def main():
     elif args.command == "compare":
         result = compare(args.design,args.crop,args.preview,args.output)
     elif args.command == "match":
-        result = match_image(args.design,args.slice,args.near,args.radius,args.scales)
+        result = match_image(args.design,args.slice,args.near,args.radius,args.scales,args.robust)
     else:
         result = preview(args.csd,args.resource_root,args.output,args.width,args.force)
     print(json.dumps(result,ensure_ascii=False,indent=2))

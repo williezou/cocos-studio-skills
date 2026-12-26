@@ -262,6 +262,11 @@ class ToolsTest(unittest.TestCase):
         result=match_image(design_path,slice_path,[30,20],8,[1])
         self.assertEqual(result["rect"],[31,21,20,12])
 
+        design.paste((255,255,255,255),(37,24,45,29))
+        design.save(design_path)
+        result=match_image(design_path,slice_path,[30,20],8,robust=True)
+        self.assertEqual(result["rect"],[31,21,20,12])
+
     def test_text_and_loadingbar_default_touch_disabled(self):
         img = self.image()
         font = self.root / "ui/demo.ttf"
